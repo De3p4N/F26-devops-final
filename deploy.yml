@@ -1,0 +1,61 @@
+---
+- name: Deploy url-shortener application to worker VM
+  hosts: worker
+  become: true
+
+  vars:
+    repo_url: "https://github.com/De3p4N/F26-devops-final.git"
+    repo_branch: "master"
+    app_dir: "/opt/url-shortener"
+    image_name: "url-shortener"
+    image_tag: "latest"
+    container_name: "url-shortener"
+    app_port: 3000
+    base_url: "http://{{ ansible_host }}:3000"
+
+  # Task 1a: Install Docker and ensure the Docker service runs and starts at boot
+  roles:
+    - role: geerlingguy.docker
+
+  tasks:
+    # Task 1b: Install Git and any extra dependencies needed on the VM
+    - name: Install Git and Python Docker SDK dependency
+      ansible.builtin.package:
+        name:
+          - git
+          - python3-docker
+        state: present
+
+    # Task 2: Clone repository (with Dockerfile) and pull updates on reruns
+    - name: Clone or update the application repository
+      ansible.builtin.git:
+        repo: "{{ repo_url }}"
+        dest: "{{ app_dir }}"
+        version: "{{ repo_branch }}"
+        update: true
+        force: true
+
+    # Task 3a: Build Docker image from the cloned repository's Dockerfile
+    - name: Build Docker image from Dockerfile
+      community.docker.docker_image:
+        name: "{{ image_name }}"
+        tag: "{{ image_tag }}"
+        build:
+          path: "{{ app_dir }}"
+          pull: true
+        source: build
+        force_source: true
+
+    # Task 3b: Run container on port 3000 with env vars, recreating safely on reruns
+    - name: Start or recreate the url-shortener container
+      community.docker.docker_container:
+        name: "{{ container_name }}"
+        image: "{{ image_name }}:{{ image_tag }}"
+        state: started
+        restart_policy: always
+        recreate: true
+        ports:
+          - "{{ app_port }}:3000"
+        env:
+          PORT: "3000"
+          BASE_URL: "{{ base_url }}"
